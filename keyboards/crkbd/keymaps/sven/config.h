@@ -62,3 +62,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #endif
 
 #define OLED_FONT_H "keyboards/crkbd/lib/glcdfont.c"
+
+// Switch the OLEDs off after 60 s without key presses or display changes
+#define OLED_TIMEOUT 60000
