@@ -12,6 +12,10 @@
 #define AGENT_DONE_TIMEOUT (5UL * 60 * 1000)   // DONE -> IDLE
 #define AGENT_STALE_TIMEOUT (60UL * 60 * 1000) // no report -> IDLE
 
+#define AGENT_FRAME_MS 200   // animation: 5 fps
+#define AGENT_SHIFT_MS 60000 // move the picture by one pixel per minute (burn-in)
+#define AGENT_SHIFT_STEPS 8
+
 typedef enum {
     AGENT_IDLE,
     AGENT_WORKING,
@@ -22,3 +26,6 @@ typedef enum {
 
 // Draws the status screen. Call from oled_task_user() on the USB half.
 void agent_status_render(void);
+
+// Draws the pet. Call from oled_task_user() on the other half.
+void agent_status_render_other_half(void);

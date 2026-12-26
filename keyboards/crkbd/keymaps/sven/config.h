@@ -65,3 +65,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Switch the OLEDs off after 60 s without key presses or display changes
 #define OLED_TIMEOUT 60000
+
+// Agent status for the other half; both displays switch on and off together
+#define SPLIT_TRANSACTION_IDS_USER USER_SYNC_AGENT
+#define SPLIT_OLED_ENABLE

@@ -3,13 +3,14 @@
 #include <stdio.h>
 #include "via.h"
 #include "agent_status.h"
+#include "agent_pet.h"
+#include "transactions.h"
 
 extern const unsigned char font[]; // OLED_FONT_H, already included by the OLED driver
 
-#define FRAME_MS 200 // animation: 5 fps
 #define BLINK_MS 500
-#define SHIFT_MS 60000 // move the large text by one pixel per minute (burn-in)
-#define SHIFT_STEPS 8
+#define SYNC_MS 500      // repeat, so that the other half recovers after a reconnect
+#define SYNC_RETRY_MS 50 // after a change or a failed transfer
 
 #define LINE_CHARS (OLED_DISPLAY_WIDTH / OLED_FONT_WIDTH)
 #define SPINNER_X 104
@@ -90,7 +91,7 @@ static void render_state(void) {
     // Only shift in states that keep the display on: each shift is a redraw, and
     // redraws would stop IDLE and DONE from ever switching it off.
     bool    stays_on = agent.state == AGENT_WORKING || agent.state == AGENT_WAITING;
-    uint8_t shift    = stays_on ? (elapsed / SHIFT_MS) % SHIFT_STEPS : 0;
+    uint8_t shift    = stays_on ? (elapsed / AGENT_SHIFT_MS) % AGENT_SHIFT_STEPS : 0;
 
     for (uint8_t x = 0; x < OLED_DISPLAY_WIDTH; x++) {
         uint16_t column = 0;
@@ -99,7 +100,7 @@ static void render_state(void) {
             uint8_t letter = name[source / OLED_FONT_WIDTH];
             column         = double_bits(pgm_read_byte(&font[(letter - OLED_FONT_START) * OLED_FONT_WIDTH + source % OLED_FONT_WIDTH]));
         } else if (agent.state == AGENT_WORKING && x >= SPINNER_X) {
-            column = spinner_column(x - SPINNER_X, (elapsed / FRAME_MS) % 3);
+            column = spinner_column(x - SPINNER_X, (elapsed / AGENT_FRAME_MS) % 3);
         }
         oled_write_raw_byte(column & 0xFF, x);
         oled_write_raw_byte(column >> 8, x + OLED_DISPLAY_WIDTH);
@@ -156,4 +157,50 @@ void agent_status_render(void) {
     render_state();
     render_counts();
     render_layer();
+}
+
+// --- Other half ---------------------------------------------------------------
+
+static volatile uint8_t synced_state = AGENT_IDLE;
+
+// Runs during a transfer between the halves, so it only copies the state.
+static void receive_state(uint8_t in_length, const void *in_data, uint8_t out_length, void *out_data) {
+    if (in_length == sizeof(uint8_t)) {
+        synced_state = *(const uint8_t *)in_data;
+    }
+}
+
+void keyboard_post_init_user(void) {
+    transaction_register_rpc(USER_SYNC_AGENT, receive_state);
+}
+
+void housekeeping_task_user(void) {
+    static uint32_t last_attempt = 0;
+    static uint8_t  sent_state   = AGENT_STATE_COUNT; // nothing sent yet
+
+    if (!is_keyboard_master()) {
+        return;
+    }
+    uint8_t state = agent.state;
+    if (timer_elapsed32(last_attempt) < (state == sent_state ? SYNC_MS : SYNC_RETRY_MS)) {
+        return;
+    }
+    last_attempt = timer_read32();
+    bool ok      = transaction_rpc_send(USER_SYNC_AGENT, sizeof(state), &state);
+    sent_state   = ok ? state : AGENT_STATE_COUNT;
+}
+
+void agent_status_render_other_half(void) {
+    static uint8_t  state = AGENT_IDLE;
+    static uint32_t since = 0;
+
+    if (state != synced_state) {
+        state = synced_state;
+        since = timer_read32();
+    }
+    // SPLIT_OLED_ENABLE switches this display on and off with the other one.
+    // Drawing while it is off would switch it on again.
+    if (is_oled_on()) {
+        agent_pet_render(state, timer_elapsed32(since));
+    }
 }

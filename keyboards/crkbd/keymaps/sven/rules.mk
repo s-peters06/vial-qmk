@@ -16,4 +16,4 @@ CAPS_WORD_ENABLE = yes
 LAYER_LOCK_ENABLE = yes
 REPEAT_KEY_ENABLE = yes
 
-SRC += agent_status.c
+SRC += agent_status.c agent_pet.c
